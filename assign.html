@@ -1,0 +1,265 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Student Wellness — Prototype</title>
+  <!-- Chart.js CDN -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <style>
+    :root{--bg:#f6f8fb;--card:#ffffff;--muted:#6b7280;--accent:#6366f1}
+    *{box-sizing:border-box}
+    body{font-family:Inter, system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial; margin:0;background:var(--bg);color:#0f172a}
+    .container{max-width:980px;margin:28px auto;padding:18px}
+    header{display:flex;justify-content:space-between;align-items:center;margin-bottom:18px}
+    h1{font-size:1.25rem;margin:0}
+    .grid{display:grid;grid-template-columns:1fr 380px;gap:18px}
+    .card{background:var(--card);border-radius:12px;padding:14px;box-shadow:0 2px 8px rgba(15,23,42,0.06)}
+    .checkin{display:flex;flex-direction:column;gap:12px}
+    label{font-weight:600;font-size:0.95rem}
+    .mood-row{display:flex;gap:12px;align-items:center}
+    .emoji{font-size:1.8rem}
+    input[type=range]{width:100%}
+    textarea{width:100%;min-height:80px;padding:10px;border-radius:8px;border:1px solid #e6eef8}
+    button{background:var(--accent);color:white;padding:10px 12px;border:0;border-radius:8px;font-weight:600;cursor:pointer}
+    .small{font-size:0.9rem;color:var(--muted)}
+    .chart-wrap{height:220px}
+    .trend-list{display:flex;flex-direction:column;gap:8px}
+    .entry{display:flex;justify-content:space-between;align-items:center;padding:8px;border-radius:8px;border:1px solid #eef2ff}
+    .resources{display:flex;flex-direction:column;gap:8px}
+    @media(max-width:900px){.grid{grid-template-columns:1fr;}.chart-wrap{height:200px}}
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <h1>Student Wellness & Mental Health — Prototype</h1>
+      <div class="small">Local demo (data kept in your browser)</div>
+    </header>
+
+    <div class="grid">
+      <!-- LEFT: Check-in + Chart + Trends -->
+      <div class="card">
+        <section class="checkin">
+          <label>Daily Mood Check-in</label>
+          <div class="mood-row">
+            <div style="width:70px;text-align:center">
+              <div id="emoji" class="emoji">🙂</div>
+              <div id="mood-label" class="small">Neutral</div>
+            </div>
+            <div style="flex:1">
+              <input id="moodRange" type="range" min="1" max="5" value="3" />
+            </div>
+          </div>
+
+          <label>Describe how you feel (optional)</label>
+          <textarea id="note" placeholder="I felt stressed about exams, but had coffee with friends..."></textarea>
+
+          <div style="display:flex;gap:8px;align-items:center">
+            <button id="saveBtn">Save Check-in</button>
+            <div id="feedback" class="small" style="color:var(--muted)"></div>
+          </div>
+
+          <div style="margin-top:10px">
+            <label>Sentiment:</label>
+            <div id="sentiment" class="small">—</div>
+          </div>
+        </section>
+
+        <hr style="margin:14px 0;border:none;border-top:1px solid #eef2ff" />
+
+        <section>
+          <label>Wellness Trend (past entries)</label>
+          <div class="chart-wrap">
+            <canvas id="trendChart"></canvas>
+          </div>
+          <div style="margin-top:10px" class="small">Tip: Do a quick check-in every day. The trend helps spot patterns.</div>
+        </section>
+
+        <hr style="margin:14px 0;border:none;border-top:1px solid #eef2ff" />
+
+        <section>
+          <label>Recent entries</label>
+          <div id="entries" class="trend-list" style="margin-top:8px"></div>
+        </section>
+      </div>
+
+      <!-- RIGHT: Recommendations + Resources -->
+      <aside class="card">
+        <section>
+          <label>Personalized Suggestions</label>
+          <div id="suggestions" style="margin-top:10px" class="small">No data yet — save your first check-in to see suggestions.</div>
+        </section>
+
+        <hr style="margin:14px 0;border:none;border-top:1px solid #eef2ff" />
+
+        <section>
+          <label>Wellness Resources</label>
+          <div class="resources" style="margin-top:8px">
+            <a href="#" id="resource1">Campus Counseling Center</a>
+            <a href="#" id="resource2">Crisis Helpline (placeholder)</a>
+            <a href="#" id="resource3">Meditation & Breathwork Exercises</a>
+            <a href="#" id="resource4">Time Management & Study Tips</a>
+          </div>
+        </section>
+
+        <hr style="margin:14px 0;border:none;border-top:1px solid #eef2ff" />
+
+        <section>
+          <label>Privacy & Notes</label>
+          <div class="small" style="margin-top:8px">This prototype stores entries locally in your browser (localStorage). For a real app, always add secure authentication and encrypted storage; ask for consent before collecting data.</div>
+        </section>
+      </aside>
+    </div>
+
+  </div>
+
+  <script>
+    // ---------------------- Simple sentiment logic ----------------------
+    // A tiny wordlist for demo purposes. For production use a proper NLP model or API.
+    const positive = ['good','great','happy','relaxed','calm','excited','hopeful','accomplished','joy','love','friends','fun','productive'];
+    const negative = ['sad','depressed','anxious','stressed','angry','lonely','tired','overwhelmed','panic','scared','worried','hate','nervous'];
+
+    function analyzeSentiment(text){
+      if(!text) return {score:0,label:'Neutral'};
+      const t = text.toLowerCase();
+      let score=0;
+      for(const w of positive){ if(t.includes(w)) score+=1 }
+      for(const w of negative){ if(t.includes(w)) score-=1 }
+      let label='Neutral';
+      if(score>0) label='Positive';
+      if(score<0) label='Negative';
+      return {score,label};
+    }
+
+    // ---------------------- UI helpers ----------------------
+    const moodRange = document.getElementById('moodRange');
+    const emoji = document.getElementById('emoji');
+    const moodLabel = document.getElementById('mood-label');
+    const note = document.getElementById('note');
+    const saveBtn = document.getElementById('saveBtn');
+    const feedback = document.getElementById('feedback');
+    const sentimentDom = document.getElementById('sentiment');
+    const suggestionsDom = document.getElementById('suggestions');
+    const entriesDom = document.getElementById('entries');
+
+    function moodToEmoji(val){
+      const v = Number(val);
+      if(v<=1) return ['😣','Very low'];
+      if(v===2) return ['😕','Low'];
+      if(v===3) return ['🙂','Neutral'];
+      if(v===4) return ['😊','Good'];
+      return ['😄','Very good'];
+    }
+
+    function updateEmoji(){
+      const [e,label] = moodToEmoji(moodRange.value);
+      emoji.textContent = e;
+      moodLabel.textContent = label;
+    }
+    moodRange.addEventListener('input',()=>{
+      updateEmoji();
+    });
+    updateEmoji();
+
+    // ---------------------- Storage ----------------------
+    function loadEntries(){
+      try{
+        const raw = localStorage.getItem('wellness_entries') || '[]';
+        return JSON.parse(raw);
+      }catch(e){return []}
+    }
+    function saveEntries(arr){ localStorage.setItem('wellness_entries',JSON.stringify(arr)) }
+
+    // ---------------------- Save check-in ----------------------
+    saveBtn.addEventListener('click',()=>{
+      const value = Number(moodRange.value);
+      const noteText = note.value.trim();
+      const sent = analyzeSentiment(noteText);
+      const entry = {date:(new Date()).toISOString(),mood:value,sentiment:sent.label,score:sent.score,note:noteText};
+      const entries = loadEntries();
+      entries.unshift(entry);
+      // keep last 90
+      saveEntries(entries.slice(0,90));
+      feedback.textContent = 'Saved ✓';
+      setTimeout(()=>feedback.textContent='','1400');
+      note.value='';
+      renderAll();
+    });
+
+    // ---------------------- Suggestions engine ----------------------
+    function getSuggestions(entry){
+      // basic rules: combine mood score + sentiment
+      const out = [];
+      if(entry.mood<=2 || entry.sentiment==='Negative'){
+        out.push('Try a 5–10 minute grounding or breathing exercise (box breathing).');
+        out.push('Talk with a trusted friend or reach out to campus counseling.');
+        out.push('If you feel unsafe, contact emergency services or a crisis helpline immediately.');
+      }
+      if(entry.mood===3 && entry.sentiment!=='Negative'){
+        out.push('Short walk or stretch break—small actions often help mood.');
+        out.push('Try journaling 5 minutes about one small win today.');
+      }
+      if(entry.mood>=4 || entry.sentiment==='Positive'){
+        out.push('Nice! Keep doing what helps—consider scheduling this activity again.');
+        out.push('Share gratitude: write one thing you appreciated today.');
+      }
+      // add adaptive tip based on keywords
+      if(entry.note && entry.note.toLowerCase().includes('sleep')){
+        out.push('Sleep hygiene tip: keep a consistent bedtime, limit screens 30 minutes before bed.');
+      }
+      if(out.length===0) out.push('Try a short breathing exercise or connect with a friend for a quick check-in.');
+      return out;
+    }
+
+    // ---------------------- Chart ----------------------
+    let chart=null;
+    function makeChart(labels,values){
+      const ctx = document.getElementById('trendChart').getContext('2d');
+      if(chart) chart.destroy();
+      chart = new Chart(ctx,{type:'line',data:{labels,datasets:[{label:'Mood (1-5)',data:values,fill:false,tension:0.2,pointRadius:6}]},options:{scales:{y:{min:1,max:5,ticks:{stepSize:1}}},plugins:{legend:{display:false}}}});
+    }
+
+    // ---------------------- Render UI ----------------------
+    function renderAll(){
+      const entries = loadEntries();
+      // Chart data (last 14)
+      const recent = entries.slice(0,14).reverse();
+      const labels = recent.map(e=>new Date(e.date).toLocaleDateString());
+      const values = recent.map(e=>e.mood);
+      if(values.length) makeChart(labels,values); else makeChart([],[]);
+
+      // entries list
+      entriesDom.innerHTML='';
+      entries.slice(0,6).forEach(e=>{
+        const d = new Date(e.date);
+        const el = document.createElement('div');
+        el.className='entry';
+        el.innerHTML = `<div><strong>${moodToEmoji(e.mood)[0]}  Mood ${e.mood}</strong><div class="small">${e.sentiment} • ${d.toLocaleString()}</div></div><div style="text-align:right"><button class='view' data-date='${e.date}'>View</button></div>`;
+        entriesDom.appendChild(el);
+      });
+
+      // suggestions based on last entry
+      if(entries.length){
+        const latest = entries[0];
+        const sug = getSuggestions(latest);
+        suggestionsDom.innerHTML = '<ul style="padding-left:18px;margin:0">'+sug.map(s=>`<li>${s}</li>`).join('')+'</ul>';
+        sentimentDom.textContent = latest.sentiment + (latest.score?(' (score '+latest.score+')'):'');
+      } else {
+        suggestionsDom.innerHTML = 'No data yet — save your first check-in to see suggestions.';
+        sentimentDom.textContent='—';
+      }
+
+      // wire up view buttons
+      document.querySelectorAll('.view').forEach(b=>b.addEventListener('click',ev=>{
+        const date = ev.target.getAttribute('data-date');
+        const e = loadEntries().find(x=>x.date===date);
+        if(!e) return;
+        alert(`Date: ${new Date(e.date).toLocaleString()}\nMood: ${e.mood} (${e.sentiment})\nNote:\n${e.note || '(no note)'}\n\nSuggestions:\n- ${getSuggestions(e).join('\n- ')}`);
+      }));
+    }
+
+
+  </script>
+</body>
+</html>
